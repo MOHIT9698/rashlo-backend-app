@@ -10,6 +10,17 @@ class Messages(Enum):
     LOGIN_SUCCESS = "Logged in successfully.", True, 200
     TOKEN_REFRESHED = "Token refreshed successfully.", True, 200
     PROFILE_FETCHED = "Profile fetched successfully.", True, 200
+    PROFILE_UPDATED = "Profile updated successfully.", True, 200
+    ACCOUNT_DELETED = "Your account has been deleted permanently.", True, 200
+    ADDRESSES_FETCHED = "Addresses fetched successfully.", True, 200
+    ADDRESS_ADDED = "Address added successfully.", True, 201
+    ADDRESS_UPDATED = "Address updated successfully.", True, 200
+    ADDRESS_DELETED = "Address deleted successfully.", True, 200
+    SHOPS_FETCHED = "Shops fetched successfully.", True, 200
+    SHOP_FETCHED = "Shop fetched successfully.", True, 200
+    SHOP_SAVED = "Shop saved successfully.", True, 200
+    TRUSTED_SHOP_SET = "Trusted shop saved successfully.", True, 200
+    TRUSTED_SHOP_REMOVED = "Trusted shop removed successfully.", True, 200
 
     # Register / login
     MOBILE_ALREADY_REGISTERED = "This mobile number is already registered. Please log in.", False, 409
@@ -28,6 +39,19 @@ class Messages(Enum):
     # Tokens
     TOKEN_NOT_PROVIDED = "Authorization token not provided.", False, 401
     TOKEN_EXPIRED = "Token Expired", False, 403
+
+    # Roles
+    CUSTOMERS_ONLY = "Only customer accounts can do this.", False, 403
+    STORES_ONLY = "Only store accounts can do this.", False, 403
+
+    # Addresses
+    ADDRESS_NOT_FOUND = "Address not found.", False, 404
+    ADDRESS_LIMIT_REACHED = "You can save up to 3 addresses. Delete one to add another.", False, 400
+    DEFAULT_ADDRESS_REQUIRED = "Set another address as default instead.", False, 400
+
+    # Shops
+    SHOP_NOT_FOUND = "Shop not found.", False, 404
+    SHOP_NOT_SET_UP = "You haven't set up your shop yet.", False, 404
 
     # Generic
     SOMETHING_WENT_WRONG = "Something went wrong. Please try again.", False, 500

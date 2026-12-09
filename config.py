@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     OTP_RESEND_SECONDS: int = 30
     OTP_MAX_PER_HOUR: int = 5
 
+    # The most addresses one customer can save.
+    MAX_CUSTOMER_ADDRESSES: int = 3
+    # Shop search: radius used when the app sends none, and the largest allowed.
+    SHOP_SEARCH_DEFAULT_RADIUS_KM: float = 5
+    SHOP_SEARCH_MAX_RADIUS_KM: float = 25
+
     # mock: no SMS is sent and the OTP is always OTP_MOCK_CODE (local only).
     # sns: real SMS through AWS SNS.
     SMS_PROVIDER: Literal["mock", "sns"] = "mock"

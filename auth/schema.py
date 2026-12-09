@@ -1,29 +1,30 @@
-import re
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
 
 from auth.models import OtpPurpose, UserType
-from business_logic.validators import normalize_mobile
+from business_logic.validators import clean_name, normalize_mobile
 
 Mobile = Annotated[str, Field(examples=["9876543210"]), AfterValidator(normalize_mobile)]
-_NAME = re.compile(r"^[A-Za-z][A-Za-z .'-]*$")
+Name = Annotated[str, Field(min_length=1, max_length=50), BeforeValidator(clean_name)]
+
+
+def _register_or_login(value):
+    if value not in (OtpPurpose.REGISTER, OtpPurpose.LOGIN, "register", "login"):
+        raise ValueError("must be register or login")
+    return value
+
+
+# The purposes the public auth endpoints take; a delete-account OTP never goes through them.
+AuthPurpose = Annotated[Literal[OtpPurpose.REGISTER, OtpPurpose.LOGIN], BeforeValidator(_register_or_login)]
 
 
 class RegisterSchema(BaseModel):
-    first_name: str = Field(min_length=1, max_length=50, examples=["Aman"])
-    last_name: str = Field(min_length=1, max_length=50, examples=["Verma"])
+    first_name: Name = Field(examples=["Aman"])
+    last_name: Name = Field(examples=["Verma"])
     mobile_number: Mobile
     user_type: UserType
-
-    @field_validator("first_name", "last_name", mode="before")
-    @classmethod
-    def _name(cls, value):
-        value = " ".join(str(value).split()) if value is not None else value
-        if value and not _NAME.fullmatch(value):
-            raise ValueError("may only contain letters, spaces, . ' and -")
-        return value
 
 
 class LoginSchema(BaseModel):
@@ -33,12 +34,12 @@ class LoginSchema(BaseModel):
 class VerifyOtpSchema(BaseModel):
     mobile_number: Mobile
     otp: str = Field(pattern=r"^\d{4,8}$", examples=["123456"])
-    purpose: OtpPurpose
+    purpose: AuthPurpose
 
 
 class ResendOtpSchema(BaseModel):
     mobile_number: Mobile
-    purpose: OtpPurpose
+    purpose: AuthPurpose
 
 
 class RefreshTokenSchema(BaseModel):

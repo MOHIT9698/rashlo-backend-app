@@ -61,7 +61,15 @@ The built URL is `postgresql+psycopg://USER:PASSWORD@HOST:PORT/DATABASE` (psycop
 | `OTP_EXPIRY_SECONDS` | `300` | How long an OTP is valid; also returned to the app as `expires_in` |
 | `OTP_MAX_ATTEMPTS` | `5` | Wrong codes allowed per OTP before it is locked |
 | `OTP_RESEND_SECONDS` | `30` | Minimum gap between OTPs for one number + purpose; returned as `resend_in` |
-| `OTP_MAX_PER_HOUR` | `5` | Most OTPs one number can get in a rolling hour (register + login together) |
+| `OTP_MAX_PER_HOUR` | `5` | Most OTPs one number can get in a rolling hour (register, login and delete-account together) |
+
+## Customers and shops
+
+| Key | Default | Description |
+|---|---|---|
+| `MAX_CUSTOMER_ADDRESSES` | `3` | Most saved addresses per customer. The error message says 3: change it in `Messages.ADDRESS_LIMIT_REACHED` too. |
+| `SHOP_SEARCH_DEFAULT_RADIUS_KM` | `5` | Radius `/shops/search` uses when the app sends none |
+| `SHOP_SEARCH_MAX_RADIUS_KM` | `25` | Largest `radius_km` the app may ask for |
 
 ## SMS
 

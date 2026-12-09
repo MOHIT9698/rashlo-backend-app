@@ -257,5 +257,11 @@ def test_refresh(client):
     )
 
 
+def test_missing_body_names_the_body(client):
+    res = client.post(f"{API}/login")
+    assert res.status_code == 400
+    assert res.json()["field"] == "body"
+
+
 def test_health(client):
     assert client.get("/health").json() == {"status": "OK"}

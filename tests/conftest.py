@@ -43,3 +43,19 @@ def db():
     session = SessionLocal()
     yield session
     session.close()
+
+
+def signup(client, mobile: str, user_type: str = "customer", first_name: str = "Rohit") -> dict:
+    """Register a user through the API and return their Authorization header."""
+    details = {
+        "first_name": first_name,
+        "last_name": "Sharma",
+        "mobile_number": mobile,
+        "user_type": user_type,
+    }
+    assert client.post("/api/v1/auth/register", json=details).status_code == 200
+    res = client.post(
+        "/api/v1/auth/verify-otp", json={"mobile_number": mobile, "otp": MOCK_OTP, "purpose": "register"}
+    )
+    assert res.status_code == 201
+    return {"Authorization": f"Bearer {res.json()['data']['access_token']}"}

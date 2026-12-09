@@ -67,6 +67,15 @@ All under `/api/v1`.
 | POST | `/auth/resend-otp` | – | Send a new OTP for a register/login already started |
 | POST | `/auth/refresh-token` | – | Swap a refresh token for a new token pair |
 | GET | `/auth/me` | Bearer | The logged-in user's profile |
+| GET / PATCH | `/customer/profile` | Customer | Profile screen: name, mobile, trusted shop, order count, last order, addresses / edit name |
+| GET / POST | `/customer/addresses` | Customer | List / add a saved address (home, work, other; max 3) |
+| PATCH / DELETE | `/customer/addresses/{id}` | Customer | Edit (or make default) / delete an address |
+| PUT / DELETE | `/customer/trusted-shop` | Customer | Choose or change / remove the shop to order from |
+| POST | `/customer/delete-account/send-otp` | Customer | Delete account step 1: OTP to the account's number |
+| POST | `/customer/delete-account` | Customer | Delete account step 2: OTP → account deleted permanently |
+| GET | `/shops/search` | Bearer | Active shops near a point, nearest first, optional name filter |
+| GET | `/shops/{id}` | Bearer | One active shop |
+| GET / PUT | `/shops/mine` | Store | The store account's own shop / create or update it |
 | GET | `/health` | – | Liveness check (not versioned) |
 
 Every response uses one envelope:
@@ -99,4 +108,3 @@ docker compose --profile full up --build    # Postgres + the API in Docker (port
 4. The Docker image runs `alembic upgrade head` and then starts uvicorn on port 8000.
 
 With `ENV=prod`, `/api/v1/docs` and the OpenAPI JSON are switched off.
-# rashlo-backend-app

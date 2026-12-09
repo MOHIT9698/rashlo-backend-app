@@ -2,7 +2,7 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from auth.models import User
+from auth.models import User, UserType
 from business_logic.constants import Messages
 from business_logic.exceptions import CustomException, TokenExpired
 from business_logic.security import ACCESS, decode_token
@@ -23,4 +23,18 @@ def get_verified_user(
         raise TokenExpired()
     if not user.is_active:
         raise CustomException(Messages.ACCOUNT_INACTIVE)
+    return user
+
+
+def get_customer(user: User = Depends(get_verified_user)) -> User:
+    """A verified user whose account is a customer account."""
+    if user.user_type != UserType.CUSTOMER.value:
+        raise CustomException(Messages.CUSTOMERS_ONLY)
+    return user
+
+
+def get_store_user(user: User = Depends(get_verified_user)) -> User:
+    """A verified user whose account is a store account."""
+    if user.user_type != UserType.STORE.value:
+        raise CustomException(Messages.STORES_ONLY)
     return user

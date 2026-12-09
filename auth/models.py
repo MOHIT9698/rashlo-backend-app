@@ -19,6 +19,8 @@ class UserType(str, Enum):
 class OtpPurpose(str, Enum):
     REGISTER = "register"
     LOGIN = "login"
+    # Confirms a signed-in customer's request to delete their account; never logs anyone in.
+    DELETE_ACCOUNT = "delete_account"
 
 
 class User(Base):
@@ -48,12 +50,12 @@ class OtpRequest(Base):
     __tablename__ = "otp_requests"
     __table_args__ = (
         Index("ix_otp_requests_mobile_purpose_created", "mobile_number", "purpose", "created_at"),
-        CheckConstraint("purpose IN ('register', 'login')", name="ck_otp_requests_purpose"),
+        CheckConstraint("purpose IN ('register', 'login', 'delete_account')", name="ck_otp_requests_purpose"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     mobile_number: Mapped[str] = mapped_column(String(16))
-    purpose: Mapped[str] = mapped_column(String(10))
+    purpose: Mapped[str] = mapped_column(String(20))
     # HMAC of the code, never the code itself.
     code_hash: Mapped[str] = mapped_column(String(64))
     # For a registration: the details (first/last name, user type) kept until the OTP is verified.

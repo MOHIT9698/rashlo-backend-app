@@ -110,8 +110,9 @@ def resend_otp(db: Session, mobile: str, purpose: OtpPurpose) -> dict:
     return start_login(db, mobile)
 
 
-def verify_otp(db: Session, mobile: str, code: str, purpose: OtpPurpose) -> dict:
-    """Step 2 of register and login: check the code, then create or find the user and issue tokens."""
+def consume_otp(db: Session, mobile: str, code: str, purpose: OtpPurpose) -> OtpRequest:
+    """Check ``code`` against the newest OTP for (mobile, purpose) and mark it used. The caller
+    commits; a wrong code is committed here so the attempt counts."""
     settings = get_settings()
     now = _now()
 
@@ -128,6 +129,21 @@ def verify_otp(db: Session, mobile: str, code: str, purpose: OtpPurpose) -> dict
         raise CustomException(Messages.INVALID_OTP, field="otp")
 
     record.verified_at = now
+    return record
+
+
+def send_delete_account_otp(db: Session, user: User) -> dict:
+    """Step 1 of deleting an account: an OTP to the account's own number."""
+    return _issue_otp(db, user.mobile_number, OtpPurpose.DELETE_ACCOUNT)
+
+
+def verify_otp(db: Session, mobile: str, code: str, purpose: OtpPurpose) -> dict:
+    """Step 2 of register and login: check the code, then create or find the user and issue tokens."""
+    if purpose not in (OtpPurpose.REGISTER, OtpPurpose.LOGIN):
+        # Defence in depth: the schema already refuses it. A delete-account OTP must never log in.
+        raise CustomException(Messages.OTP_NOT_REQUESTED)
+    record = consume_otp(db, mobile, code, purpose)
+    now = record.verified_at
     if purpose == OtpPurpose.REGISTER:
         if _user(db, mobile):
             raise CustomException(Messages.MOBILE_ALREADY_REGISTERED, field="mobile_number")

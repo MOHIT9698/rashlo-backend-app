@@ -14,18 +14,22 @@ rashloo-backend/
 │   ├── schema.py           request/response models and field rules
 │   ├── functions.py        the logic: start_registration, start_login, resend_otp, verify_otp, refresh_tokens
 │   └── routes.py           thin endpoints: validate, one call into functions, customResponse
+├── shops/                  a store account's shop; nearby search (/shops)
+├── customers/              customer profile, addresses, trusted shop, delete account (/customer)
+├── orders/                 Order model only (feeds the profile's order count and last order)
 ├── business_logic/         shared code
 │   ├── constants.py        Messages: every user-facing message as (msg, status, http_code)
 │   ├── exceptions.py       CustomException, ServerException, TokenExpired
 │   ├── common.py           customResponse(), @handled (the route error ladder)
-│   ├── custom_types.py     common_schema(X): the response_model envelope
+│   ├── custom_types.py     common_schema(X) / MessageSchema: the response_model envelope
 │   ├── security.py         JWT issue/decode, OTP generate/hash/compare
 │   ├── sms.py              the only module that sends SMS (mock / AWS SNS)
-│   ├── auth.py             get_verified_user dependency for protected routes
-│   └── validators.py       normalize_mobile (to E.164)
+│   ├── auth.py             get_verified_user, get_customer, get_store_user dependencies
+│   ├── geo.py              haversine distance and the search bounding box
+│   └── validators.py       normalize_mobile (to E.164), clean_name, clean_text
 ├── utilis/logger.py        logger (stdout; plus a daily file when DEBUG=true)
 ├── alembic/                migrations
-├── tests/                  conftest.py (SQLite + mock SMS) and test_auth.py
+├── tests/                  conftest.py (SQLite + mock SMS, signup helper), test_auth/shops/customers.py
 ├── scripts/pre_pr_checks.sh
 ├── Dockerfile, docker-compose.yml, .env.example, requirements*.txt, pyproject.toml
 └── docs/
@@ -86,17 +90,23 @@ Never put `str(e)` in a response, and never write a message inline: add it to `M
 | Mock SMS refused outside `ENV=local` | A fixed OTP can never reach a server |
 | Validation errors never echo the value | Phone numbers and OTPs don't end up in client logs |
 | Logs never contain phone numbers, OTPs or tokens | Only events (`auth.otp.sent purpose=login`) and user ids |
+| Deleting an account needs an OTP to its own number | A phone left signed in can't delete the account with one tap |
+| `delete_account` OTPs are refused by `/auth/verify-otp` | That OTP can never log anyone in |
+| Ownership checked in every address query (`customer_id = me`) | Another customer's address id answers 404, never their data |
 | Login answers 404 for unknown numbers | Deliberate trade-off for UX (the app sends the user to register). The hourly cap limits probing for registered numbers. |
 
 ## Possible next steps
 - A server-side logout / refresh-token revocation list (today logout is client-side).
 - Per-IP rate limiting at the gateway (API Gateway / Nginx / Cloudflare) on top of the per-number limits.
 - A scheduled job to delete old `otp_requests` rows.
-- Store profile fields (shop name, address, GST) in a `stores` domain linked to `users.id`.
+- More shop fields (GST, opening hours, delivery radius) and the ordering APIs on top of `orders`.
+- Account deletion for store accounts (today only customers can delete; a store's shop and its orders need a policy first).
 
 ## Testing
 
-`env/bin/python -m pytest` runs 25 tests against a temporary SQLite database with the mock SMS, with no
+`env/bin/python -m pytest` runs 50 tests against a temporary SQLite database with the mock SMS, with no
 Postgres or AWS needed. They cover both flows, every OTP rule (wrong code, attempts, expiry, single use,
-purpose mix-up, cooldown, hourly cap, SMS failure), validation, and tokens (me, refresh, wrong token type).
+purpose mix-up, cooldown, hourly cap, SMS failure), validation, tokens (me, refresh, wrong token type),
+shop search (radius, distance order, name filter, paging), addresses (limit, default rules, ownership),
+trusted shop, the customer profile, and account deletion (OTP, what is removed, what is kept).
 Every behaviour change should come with a test that fails without it.

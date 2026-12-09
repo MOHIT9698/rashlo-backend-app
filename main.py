@@ -52,11 +52,18 @@ async def custom_exception_handler(request: Request, exc: CustomException):
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     first = exc.errors()[0]
-    field = ".".join(str(part) for part in first["loc"][1:]) or str(first["loc"][0])
-    msg = f"{field} {first['msg'].removeprefix('Value error, ')}"
+    field = ".".join(str(part) for part in first["loc"][1:])
+    if not field and first["type"] != "value_error":
+        field = str(first["loc"][0])  # e.g. the whole body is missing
+    reason = first["msg"].removeprefix("Value error, ")
+    # A rule across several fields (loc is just "body") already names them in its message.
+    msg = f"{field} {reason}" if field else reason
     # The field and reason only: the submitted value may be a phone number or an OTP.
     logger.info('"%s" 400: %s', _request_line(request), msg)
-    return JSONResponse(status_code=400, content={"msg": msg, "status": False, "field": field})
+    content = {"msg": msg, "status": False}
+    if field:
+        content["field"] = field
+    return JSONResponse(status_code=400, content=content)
 
 
 @app.exception_handler(SQLAlchemyError)
