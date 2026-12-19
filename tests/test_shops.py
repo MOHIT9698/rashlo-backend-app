@@ -96,3 +96,98 @@ def test_get_shop(client):
     customer = signup(client, "9876543210")
     assert client.get(f"{API}/{shop['id']}", headers=customer).json()["data"]["name"] == "FreshMart"
     assert client.get(f"{API}/9999", headers=customer).status_code == 404
+
+
+# ---- Customer adds a local shop ----
+
+
+def _local(name="Sharma Kirana", lat=29.6900, lng=76.9900, **extra):
+    return {"name": name, "full_address": "Old Bazaar, Karnal", "latitude": lat, "longitude": lng} | extra
+
+
+def test_customer_adds_unverified_shop_and_can_trust_it(client):
+    customer = signup(client, "9876543210")
+    res = client.post(API, json=_local(categories_served=["atta", "oil"]), headers=customer)
+    assert res.status_code == 201
+    shop = res.json()["data"]
+    assert shop["verified"] is False
+    assert shop["phone_number"] is None
+    assert shop["categories_served"] == ["atta", "oil"]
+
+    # It shows up in search, marked unverified, and can be chosen as trusted shop.
+    found = client.get(f"{API}/search", params=KARNAL, headers=customer).json()["data"]["items"]
+    assert [(s["name"], s["verified"]) for s in found] == [("Sharma Kirana", False)]
+    res = client.put("/api/v1/customer/trusted-shop", json={"shop_id": shop["id"]}, headers=customer)
+    assert res.status_code == 200
+
+
+def test_store_shop_is_verified_with_delivery_details(client):
+    shop, _ = _shop(
+        client,
+        "9000000001",
+        "FreshMart",
+        29.6857,
+        76.9905,
+        delivery_radius_km=3,
+        open_now=False,
+        categories_served=["atta"],
+    )
+    assert shop["verified"] is True
+    assert (shop["delivery_radius_km"], shop["open_now"], shop["categories_served"]) == (3, False, ["atta"])
+
+
+def test_same_shop_cannot_be_added_twice(client):
+    customer = signup(client, "9876543210")
+    assert client.post(API, json=_local(), headers=customer).status_code == 201
+    # Same name (any case) within 100 m.
+    res = client.post(API, json=_local(name="sharma kirana", lat=29.6903), headers=customer)
+    assert res.status_code == 409
+    assert res.json()["msg"] == "This shop is already listed. Search for it instead."
+    # Same name far away is another shop.
+    assert client.post(API, json=_local(lat=29.75), headers=customer).status_code == 201
+
+
+def test_customer_add_limit(client):
+    customer = signup(client, "9876543210")
+    for i in range(5):
+        assert (
+            client.post(API, json=_local(name=f"Shop {i}", lat=29.6 + i / 100), headers=customer).status_code
+            == 201
+        )
+    res = client.post(API, json=_local(name="One more"), headers=customer)
+    assert res.status_code == 400
+    assert res.json()["msg"] == "You can add up to 5 shops."
+
+
+def test_store_account_cannot_add_local_shop(client):
+    headers = signup(client, "9000000001", user_type="store")
+    assert client.post(API, json=_local(), headers=headers).status_code == 403
+
+
+# ---- Nearest shop, delivers_here, verified_only ----
+
+
+def test_search_marks_shops_that_deliver_here(client):
+    _shop(client, "9000000001", "Near Mart", 29.6947, 76.9905, delivery_radius_km=2)  # ~1 km
+    _shop(client, "9000000002", "Far Mart", 29.7127, 76.9905, delivery_radius_km=2)  # ~3 km
+    customer = signup(client, "9876543210")
+    items = client.get(f"{API}/search", params=KARNAL, headers=customer).json()["data"]["items"]
+    assert [(s["name"], s["delivers_here"]) for s in items] == [("Near Mart", True), ("Far Mart", False)]
+
+
+def test_nearest_shop(client):
+    customer = signup(client, "9876543210")
+    res = client.get(f"{API}/nearest", params=KARNAL, headers=customer)
+    assert res.status_code == 404 and res.json()["msg"] == "No shop found near you."
+
+    _shop(client, "9000000001", "Far Mart", 29.7127, 76.9905)  # ~3 km
+    _shop(client, "9000000002", "Delhi Mart", 28.6139, 77.2090)  # ~120 km
+    client.post(API, json=_local("Sharma Kirana", 29.6860, 76.9905), headers=customer)  # ~30 m, unverified
+
+    nearest = client.get(f"{API}/nearest", params=KARNAL, headers=customer).json()["data"]
+    assert (nearest["name"], nearest["verified"], nearest["delivers_here"]) == ("Sharma Kirana", False, True)
+    params = KARNAL | {"verified_only": True}
+    assert client.get(f"{API}/nearest", params=params, headers=customer).json()["data"]["name"] == "Far Mart"
+    found = client.get(f"{API}/search", params=params, headers=customer).json()["data"]["items"]
+    assert [s["name"] for s in found] == ["Far Mart"]
+    assert client.get(f"{API}/nearest", params={"latitude": 29.6}, headers=customer).status_code == 400

@@ -4,6 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
+from fastapi.middleware.cors import CORSMiddleware
 
 import models  # noqa: F401  -- registers every table
 from business_logic.constants import Messages
@@ -24,8 +25,16 @@ else:
         swagger_ui_parameters={"displayRequestDuration": True},
     )
 
-app.add_middleware(**cors_config)
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3002",
+        "http://127.0.0.1:3002",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 for router in ROUTERS:
     app.include_router(router, prefix="/api/v1")
 

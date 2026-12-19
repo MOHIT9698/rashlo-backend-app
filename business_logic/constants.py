@@ -21,6 +21,13 @@ class Messages(Enum):
     SHOP_SAVED = "Shop saved successfully.", True, 200
     TRUSTED_SHOP_SET = "Trusted shop saved successfully.", True, 200
     TRUSTED_SHOP_REMOVED = "Trusted shop removed successfully.", True, 200
+    SHOP_ADDED = "Shop added successfully.", True, 201
+    ORDER_PLACED = "Order placed successfully.", True, 201
+    ORDERS_FETCHED = "Orders fetched successfully.", True, 200
+    ORDER_FETCHED = "Order fetched successfully.", True, 200
+    ORDER_CANCELLED = "Order cancelled successfully.", True, 200
+    ORDER_ACCEPTED = "Order accepted successfully.", True, 200
+    ORDER_STATUS_UPDATED = "Order status updated successfully.", True, 200
 
     # Register / login
     MOBILE_ALREADY_REGISTERED = "This mobile number is already registered. Please log in.", False, 409
@@ -52,6 +59,27 @@ class Messages(Enum):
     # Shops
     SHOP_NOT_FOUND = "Shop not found.", False, 404
     SHOP_NOT_SET_UP = "You haven't set up your shop yet.", False, 404
+    SHOP_ALREADY_LISTED = "This shop is already listed. Search for it instead.", False, 409
+    SHOP_ADD_LIMIT_REACHED = "You can add up to 5 shops.", False, 400
+
+    # Orders
+    TRUSTED_SHOP_REQUIRED = "Choose your trusted shop before placing an order.", False, 400
+    SHOP_NOT_ON_APP = "This shop isn't taking orders on Rashloo yet. Please choose another shop.", False, 400
+    SHOP_CLOSED = "Your trusted shop isn't taking orders right now. Please try again later.", False, 400
+    OUTSIDE_DELIVERY_AREA = "This address is outside the shop's delivery area.", False, 400
+    ORDER_NOT_FOUND = "Order not found.", False, 404
+    ORDER_CANNOT_CANCEL = "This order can no longer be cancelled.", False, 400
+    INVALID_STATUS_CHANGE = "This order can't move to that status.", False, 400
+    ORDER_PRICES_REQUIRED = "Give a price for every item in the order.", False, 400
+    ADDRESS_REQUIRED = "Choose a delivery address.", False, 400
+    PICKUP_NO_ADDRESS = "Pickup orders don't take a delivery address or time.", False, 400
+    PICKUP_NO_DELIVERY_FEE = "Pickup orders have no delivery fee.", False, 400
+    NO_SHOP_NEARBY = "No shop found near you.", False, 404
+    ACTIVE_ORDERS_EXIST = (
+        "You have orders in progress. You can delete your account once they are delivered or cancelled.",
+        False,
+        400,
+    )
 
     # Generic
     SOMETHING_WENT_WRONG = "Something went wrong. Please try again.", False, 500

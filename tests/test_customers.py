@@ -51,8 +51,20 @@ def test_profile_shows_trusted_shop_orders_and_addresses(client, db):
     now = datetime.now(UTC)
     db.add_all(
         [
-            Order(customer_id=customer_id, shop_id=shop["id"], created_at=now - timedelta(days=3)),
-            Order(customer_id=customer_id, shop_id=other["id"], created_at=now - timedelta(days=1)),
+            Order(
+                customer_id=customer_id,
+                shop_id=shop["id"],
+                shop_name="FreshMart Grocery",
+                delivery_slot="asap",
+                created_at=now - timedelta(days=3),
+            ),
+            Order(
+                customer_id=customer_id,
+                shop_id=other["id"],
+                shop_name="Corner Store",
+                fulfillment_type="pickup",
+                created_at=now - timedelta(days=1),
+            ),
         ]
     )
     db.commit()
@@ -219,7 +231,17 @@ def test_delete_account_needs_otp_then_removes_everything(client, db):
     client.put(f"{API}/trusted-shop", json={"shop_id": shop["id"]}, headers=headers)
     client.post(f"{API}/addresses", json=HOME, headers=headers)
     customer_id = db.scalar(select(User.id).where(User.mobile_number == "+919876543210"))
-    db.add(Order(customer_id=customer_id, shop_id=shop["id"]))
+    db.add(
+        Order(
+            customer_id=customer_id,
+            shop_id=shop["id"],
+            shop_name="FreshMart Grocery",
+            status="delivered",
+            delivery_slot="evening",
+            delivery_address="House 12, Nissing Road, Karnal, Haryana",
+            note="Ring twice",
+        )
+    )
     db.commit()
 
     # Without requesting an OTP first.
@@ -244,6 +266,8 @@ def test_delete_account_needs_otp_then_removes_everything(client, db):
     # The shop keeps the order, without the customer.
     order = db.scalar(select(Order))
     assert order.customer_id is None and order.shop_id == shop["id"]
+    # Nothing on it points to the person any more.
+    assert order.delivery_address is None and order.note is None
     assert db.get(Shop, shop["id"]) is not None
 
     # The old token is dead, and the number can register again.

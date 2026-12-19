@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     # Signs the access/refresh tokens and keys the OTP hashes.
     SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_MINUTES: int = 60
+    ACCESS_TOKEN_MINUTES: int = 15 * 24 * 60  # 15 days
     REFRESH_TOKEN_DAYS: int = 30
 
     # A 10-digit number without a country code gets this one.
@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     # Shop search: radius used when the app sends none, and the largest allowed.
     SHOP_SEARCH_DEFAULT_RADIUS_KM: float = 5
     SHOP_SEARCH_MAX_RADIUS_KM: float = 25
+    # Most local shops one customer can add (stops spam listings).
+    MAX_SHOPS_ADDED_PER_CUSTOMER: int = 5
 
     # mock: no SMS is sent and the OTP is always OTP_MOCK_CODE (local only).
     # sns: real SMS through AWS SNS.

@@ -44,22 +44,29 @@ time, e.g. a daily `DELETE FROM otp_requests WHERE created_at < now() - interval
 
 ## `shops`
 
-A store account's shop: one per store account. Customers find shops by location.
+Two kinds: a store account's own shop (`owner_id` set, `verified` true, takes orders) and a local shop a
+customer added (`owner_id` null, `verified` false, can be a trusted shop but takes no orders).
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
 | `id` | integer, PK | no | serial | |
-| `owner_id` | integer, FK `users.id` **ON DELETE CASCADE** | no | – | The store account. **Unique** (`uq_shops_owner_id`) |
+| `owner_id` | integer, FK `users.id` **ON DELETE CASCADE** | yes | – | The store account. **Unique** (`uq_shops_owner_id`). Null for a customer-added shop. |
+| `added_by_id` | integer, FK `users.id` **ON DELETE SET NULL**, indexed | yes | – | The customer who added it (max `MAX_SHOPS_ADDED_PER_CUSTOMER` each) |
 | `name` | varchar(100) | no | – | Shop name |
-| `phone_number` | varchar(16) | no | – | E.164; the owner's number unless they set another |
+| `phone_number` | varchar(16) | yes | – | E.164. A store's shop: the owner's number unless they set another. |
 | `full_address` | varchar(500) | no | – | |
-| `latitude`, `longitude` | double | no | – | Location, used by search |
+| `latitude`, `longitude` | double | no | – | Location, used by search and the delivery-radius check |
+| `verified` | boolean | no | `false` | `true` only for a store account's own shop |
+| `delivery_radius_km` | double | no | 5 | Orders to addresses farther away are refused |
+| `open_now` | boolean | no | `true` | The owner's "open now" switch; `false` refuses new orders |
+| `categories_served` | json | no | `[]` | Catalog category ids |
 | `is_active` | boolean | no | `true` | `false` hides it from search and from being chosen as a trusted shop |
 | `created_at`, `updated_at` | timestamptz | no | now | |
 
 Index `ix_shops_latitude_longitude` serves the search's bounding-box filter. Search narrows by that box in
 SQL, then computes the exact (haversine) distance in Python. That is fine for thousands of shops in a
-radius; move to PostGIS (`ST_DWithin` on a `geography` column) if it ever needs more.
+radius; move to PostGIS (`ST_DWithin` on a `geography` column) if it ever needs more. A customer can't add
+a shop with the same name (case-insensitive) within 100 m of an existing one.
 
 ## `customer_addresses`
 
@@ -88,18 +95,50 @@ At most one row per customer: the shop they order from.
 
 ## `orders`
 
-Only what the customer profile needs today (`my_orders_count`, `last_order`). Items, totals, status flow
-and delivery address come with the ordering APIs.
+The customer sends what they want (no prices); the shop prices every line and sets the delivery fee when it
+accepts. The shop name and delivery address are copied in, so an order reads the same after either changes.
+The order number shown to people is `ORD-<10000 + id>` (computed, not stored).
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
 | `id` | integer, PK | no | serial | |
-| `customer_id` | integer, FK `users.id` **ON DELETE SET NULL** | yes | – | Null once the customer deleted their account; the shop keeps the order |
-| `shop_id` | integer, FK `shops.id` **ON DELETE SET NULL**, indexed | yes | – | |
-| `status` | varchar(20) | no | `placed` | |
+| `customer_id` | integer, FK `users.id` **ON DELETE SET NULL** | yes | – | Null once the customer deleted their account |
+| `shop_id` | integer, FK `shops.id` **ON DELETE SET NULL** | yes | – | |
+| `shop_name` | varchar(100) | no | – | The shop's name when the order was placed |
+| `status` | varchar(20) | no | `placed` | `placed`, `accepted`, `out_for_delivery` (delivery), `ready_for_pickup` (pickup), `delivered`, `cancelled` (check `ck_orders_status`) |
+| `payment_method` | varchar(30) | no | `cash_on_delivery` | `cash_on_delivery` or `online` (recorded only, no gateway yet; check `ck_orders_payment_method`) |
+| `fulfillment_type` | varchar(10) | no | `delivery` | `delivery` or `pickup` (check `ck_orders_fulfillment_type`) |
+| `delivery_slot` | varchar(10) | yes | – | `asap`, `afternoon` or `evening`: required for delivery, null for pickup (check `ck_orders_delivery_slot`). Kept on account deletion. |
+| `delivery_address_type` | varchar(10) | yes | – | `home` / `work` / `other`, copied from the address; null for pickup |
+| `delivery_address` | varchar(500) | yes | – | Copied from the address. Cleared when the customer deletes their account. |
+| `delivery_latitude`, `delivery_longitude` | double | yes | – | Copied; cleared on account deletion |
+| `note` | varchar(500) | yes | – | The customer's note for the shop; cleared on account deletion |
+| `items_total` | numeric(10,2) | yes | – | Sum of `price × count`; null until accepted |
+| `delivery_fee` | numeric(10,2) | yes | – | Set on accept |
+| `amount` | numeric(10,2) | yes | – | `items_total + delivery_fee`; null until accepted |
 | `created_at` | timestamptz | no | now | The order date |
+| `updated_at` | timestamptz | no | now | Last change (status, prices) |
 
-Index `ix_orders_customer_created (customer_id, created_at)` serves the count and the last order.
+Indexes: `ix_orders_customer_created (customer_id, created_at)` for the customer's history, count and last
+order; `ix_orders_shop_created (shop_id, created_at)` for the shop's incoming orders. A customer with an
+order in `placed`, `accepted`, `out_for_delivery` or `ready_for_pickup` can't delete their account.
+
+## `order_items`
+
+One cart line per row.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | integer, PK | no | serial | The shop prices lines by this id |
+| `order_id` | integer, FK `orders.id` **ON DELETE CASCADE**, indexed | no | – | |
+| `item_id` | varchar(64) | yes | – | Catalog item id; null for an item the customer typed in |
+| `item_name` | varchar(100) | no | – | As it was in the cart |
+| `category_id` | varchar(50) | no | – | |
+| `brand` | varchar(50) | yes | – | |
+| `quantity` | varchar(30) | no | – | Pack size, e.g. `1kg` |
+| `count` | integer | no | – | Packs, 1–99 |
+| `is_custom` | boolean | no | `false` | |
+| `price` | numeric(10,2) | yes | – | Price of one pack, set by the shop on accept |
 
 ## Migrations
 
@@ -107,6 +146,8 @@ Index `ix_orders_customer_created (customer_id, created_at)` serves the count an
 |---|---|---|
 | `20261130_0001_create_users_and_otp_requests.py` | `0001` | Creates `users` and `otp_requests` with their constraints and index |
 | `20261202_0002_customer_profile_shops_orders.py` | `0002` | Creates `shops`, `customer_addresses`, `customer_trusted_shops`, `orders`; widens `otp_requests.purpose` to varchar(20) and allows `delete_account` |
+| `20261210_0003_orders_items_and_local_shops.py` | `0003` | Customer-added shops (`owner_id`/`phone_number` nullable, `added_by_id`, `verified`) and `delivery_radius_km`, `open_now`, `categories_served`; order details, prices and status checks; creates `order_items`. Existing shops become verified; existing orders get their shop's name. |
+| `20261211_0004_order_fulfillment_and_online_payment.py` | `0004` | `orders.fulfillment_type` (delivery / pickup) and `delivery_slot`; `online` payment method; `ready_for_pickup` status. Existing orders become delivery orders with slot `asap`. Downgrade maps `ready_for_pickup` → `accepted` and `online` → `cash_on_delivery`. |
 
 ```bash
 env/bin/alembic upgrade head                         # apply everything

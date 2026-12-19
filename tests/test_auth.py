@@ -52,6 +52,8 @@ def test_register_verify_creates_user_and_returns_tokens(client, db):
     assert body["data"]["user"]["mobile_number"] == E164
     assert body["data"]["user"]["user_type"] == "customer"
     assert body["data"]["access_token"] and body["data"]["refresh_token"]
+    # The access token lasts 15 days.
+    assert body["data"]["expires_in"] == 15 * 24 * 60 * 60
     assert db.scalar(select(User)).first_name == "Aman"
 
 

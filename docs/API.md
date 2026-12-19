@@ -138,7 +138,7 @@ Either way the response has the user and a token pair, so the user is logged in 
     "access_token": "eyJhbGciOi...",
     "refresh_token": "eyJhbGciOi...",
     "token_type": "Bearer",
-    "expires_in": 3600,
+    "expires_in": 1296000,
     "user": {
       "id": 1,
       "first_name": "Aman",
@@ -210,7 +210,7 @@ For register, the details from step 1 are carried over, so the app doesn't need 
 **200 OK**
 ```json
 {"status": true, "msg": "Token refreshed successfully.",
- "data": {"access_token": "...", "refresh_token": "...", "token_type": "Bearer", "expires_in": 3600}}
+ "data": {"access_token": "...", "refresh_token": "...", "token_type": "Bearer", "expires_in": 1296000}}
 ```
 
 **Errors**
@@ -280,6 +280,7 @@ coordinates of a saved address.
 | `latitude`, `longitude` | float | yes | – | The point to search around |
 | `radius_km` | float | no | `SHOP_SEARCH_DEFAULT_RADIUS_KM` (5) | > 0 and ≤ `SHOP_SEARCH_MAX_RADIUS_KM` (25) |
 | `q` | string | no | – | Part of the shop name, case-insensitive, ≤ 100 chars |
+| `verified_only` | bool | no | `false` | Only shops that take orders in the app |
 | `limit` / `offset` | int | no | 20 / 0 | `limit` 1–50 |
 
 **200 OK**
@@ -287,10 +288,15 @@ coordinates of a saved address.
 {"status": true, "msg": "Shops fetched successfully.", "data": {
   "items": [{"id": 3, "name": "FreshMart Grocery", "phone_number": "+919000000001",
              "full_address": "Model Town, Karnal", "latitude": 29.69, "longitude": 76.99,
-             "is_active": true, "distance_km": 0.52}],
+             "verified": true, "delivery_radius_km": 5.0, "open_now": true, "categories_served": [],
+             "is_active": true, "distance_km": 0.52, "delivers_here": true}],
   "total": 1}}
 ```
-`distance_km` is straight-line distance (2 decimals), not road distance. `total` counts every match, for paging.
+`distance_km` is straight-line distance (2 decimals), not road distance. `delivers_here` is true when the
+point is inside the shop's `delivery_radius_km`. `total` counts every match, for paging.
+
+`GET /shops/nearest?latitude=…&longitude=…[&verified_only=true]` returns the single closest active shop
+within `SHOP_SEARCH_MAX_RADIUS_KM` (same object as a search item), or **404 "No shop found near you."**
 
 `GET /shops/{shop_id}` returns one active shop (same object without `distance_km`), or
 **404 "Shop not found."**
@@ -379,7 +385,20 @@ A `delete_account` OTP sent to `/auth/verify-otp` or `/auth/resend-otp` is refus
 
 ---
 
-## 12. Health
+## 12. Adding shops and orders
+
+Adding a local shop (`POST /shops`), the shop fields `verified`, `delivery_radius_km`, `open_now` and
+`categories_served`, and every order endpoint (customer: create, history, detail, cancel; store: incoming
+orders, accept with prices, status) are documented with request rules, real responses and errors in
+[FRONTEND_CUSTOMER_PROFILE.md](FRONTEND_CUSTOMER_PROFILE.md) sections 4.5, 6 and 8.
+
+Deleting an account (section 11) is also refused with **400 "You have orders in progress…"** while an
+order is `placed`, `accepted`, `out_for_delivery` or `ready_for_pickup`, and afterwards the kept orders lose their delivery
+address and note too.
+
+---
+
+## 13. Health
 `GET /health` (not under `/api/v1`) → `{"status": "OK"}`
 
 ---
@@ -404,6 +423,13 @@ A `delete_account` OTP sent to `/auth/verify-otp` or `/auth/resend-otp` is refus
 | `SHOP_SAVED` | 200 | Shop saved successfully. |
 | `TRUSTED_SHOP_SET` | 200 | Trusted shop saved successfully. |
 | `TRUSTED_SHOP_REMOVED` | 200 | Trusted shop removed successfully. |
+| `SHOP_ADDED` | 201 | Shop added successfully. |
+| `ORDER_PLACED` | 201 | Order placed successfully. |
+| `ORDERS_FETCHED` | 200 | Orders fetched successfully. |
+| `ORDER_FETCHED` | 200 | Order fetched successfully. |
+| `ORDER_CANCELLED` | 200 | Order cancelled successfully. |
+| `ORDER_ACCEPTED` | 200 | Order accepted successfully. |
+| `ORDER_STATUS_UPDATED` | 200 | Order status updated successfully. |
 | `MOBILE_ALREADY_REGISTERED` | 409 | This mobile number is already registered. Please log in. |
 | `USER_NOT_FOUND` | 404 | No account found for this mobile number. Please register first. |
 | `ACCOUNT_INACTIVE` | 403 | Your account is inactive. Please contact support. |
@@ -423,6 +449,21 @@ A `delete_account` OTP sent to `/auth/verify-otp` or `/auth/resend-otp` is refus
 | `DEFAULT_ADDRESS_REQUIRED` | 400 | Set another address as default instead. |
 | `SHOP_NOT_FOUND` | 404 | Shop not found. |
 | `SHOP_NOT_SET_UP` | 404 | You haven't set up your shop yet. |
+| `SHOP_ALREADY_LISTED` | 409 | This shop is already listed. Search for it instead. |
+| `SHOP_ADD_LIMIT_REACHED` | 400 | You can add up to 5 shops. |
+| `TRUSTED_SHOP_REQUIRED` | 400 | Choose your trusted shop before placing an order. |
+| `SHOP_NOT_ON_APP` | 400 | This shop isn't taking orders on Rashloo yet. Please choose another shop. |
+| `SHOP_CLOSED` | 400 | Your trusted shop isn't taking orders right now. Please try again later. |
+| `OUTSIDE_DELIVERY_AREA` | 400 | This address is outside the shop's delivery area. |
+| `ORDER_NOT_FOUND` | 404 | Order not found. |
+| `ORDER_CANNOT_CANCEL` | 400 | This order can no longer be cancelled. |
+| `INVALID_STATUS_CHANGE` | 400 | This order can't move to that status. |
+| `ORDER_PRICES_REQUIRED` | 400 | Give a price for every item in the order. |
+| `ADDRESS_REQUIRED` | 400 | Choose a delivery address. |
+| `PICKUP_NO_ADDRESS` | 400 | Pickup orders don't take a delivery address or time. |
+| `PICKUP_NO_DELIVERY_FEE` | 400 | Pickup orders have no delivery fee. |
+| `NO_SHOP_NEARBY` | 404 | No shop found near you. |
+| `ACTIVE_ORDERS_EXIST` | 400 | You have orders in progress. You can delete your account once they are delivered or cancelled. |
 | `SOMETHING_WENT_WRONG` | 500 | Something went wrong. Please try again. |
 | `DATABASE_ERROR` | 500 | Database error. |
 

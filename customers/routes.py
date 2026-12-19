@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from auth import functions as auth_functions
 from auth.models import User
 from auth.schema import OtpSentSchema
 from business_logic.auth import get_customer
@@ -128,7 +127,7 @@ def send_delete_account_otp(
     response: Response, db: Session = Depends(get_db), user: User = Depends(get_customer)
 ):
     """Delete account step 1: send an OTP to the account's mobile number. Call again to resend."""
-    data = auth_functions.send_delete_account_otp(db, user)
+    data = functions.request_account_deletion(db, user)
     return customResponse(response, Messages.OTP_SENT, data=data)
 
 

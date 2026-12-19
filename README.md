@@ -12,6 +12,7 @@ for SMS. A mock mode skips the SMS and uses a fixed OTP for local development.
 | [docs/FLOWS.md](docs/FLOWS.md) | The register and login flows step by step, plus the OTP rules (expiry, attempts, resend, limits) |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every `.env` key: what it does, its default, and when to change it |
 | [docs/DATABASE.md](docs/DATABASE.md) | Every table and column, and how migrations work |
+| [docs/FRONTEND_CUSTOMER_PROFILE.md](docs/FRONTEND_CUSTOMER_PROFILE.md) | For the app developers: profile, shops, orders and the store's order handling, with real example responses |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Folder layout, the route pattern, errors, security decisions, how to add a feature |
 
 ---
@@ -73,8 +74,16 @@ All under `/api/v1`.
 | PUT / DELETE | `/customer/trusted-shop` | Customer | Choose or change / remove the shop to order from |
 | POST | `/customer/delete-account/send-otp` | Customer | Delete account step 1: OTP to the account's number |
 | POST | `/customer/delete-account` | Customer | Delete account step 2: OTP → account deleted permanently |
-| GET | `/shops/search` | Bearer | Active shops near a point, nearest first, optional name filter |
+| GET | `/shops/search` | Bearer | Active shops near a point, nearest first, optional name / verified filter |
+| GET | `/shops/nearest` | Bearer | The single closest active shop to a point |
 | GET | `/shops/{id}` | Bearer | One active shop |
+| POST | `/shops` | Customer | Add a local shop (unverified: can be trusted, takes no orders yet) |
+| POST / GET | `/customer/orders` | Customer | Create an order from the cart (delivery with a time slot, or pickup) / order history |
+| GET | `/customer/orders/{id}` | Customer | Single order detail |
+| POST | `/customer/orders/{id}/cancel` | Customer | Cancel while the shop hasn't accepted |
+| GET | `/shops/mine/orders`, `/shops/mine/orders/{id}` | Store | Incoming orders, with the customer |
+| POST | `/shops/mine/orders/{id}/accept` | Store | Price every item + delivery fee, accept |
+| POST | `/shops/mine/orders/{id}/status` | Store | Out for delivery or ready for pickup / delivered / cancelled |
 | GET / PUT | `/shops/mine` | Store | The store account's own shop / create or update it |
 | GET | `/health` | – | Liveness check (not versioned) |
 

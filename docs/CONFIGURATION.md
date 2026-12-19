@@ -44,7 +44,7 @@ The built URL is `postgresql+psycopg://USER:PASSWORD@HOST:PORT/DATABASE` (psycop
 |---|---|---|---|
 | `SECRET_KEY` | – | **yes** | At least 32 characters. Signs the JWTs **and** keys the OTP hashes. Changing it logs everyone out and invalidates pending OTPs. Use a different one per environment: `python3 -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `JWT_ALGORITHM` | `HS256` | no | JWT signing algorithm |
-| `ACCESS_TOKEN_MINUTES` | `60` | no | Access token lifetime in minutes |
+| `ACCESS_TOKEN_MINUTES` | `21600` (15 days) | no | Access token lifetime in minutes. Keep it shorter than `REFRESH_TOKEN_DAYS`. |
 | `REFRESH_TOKEN_DAYS` | `30` | no | Refresh token lifetime in days |
 
 ## Mobile numbers
@@ -70,6 +70,7 @@ The built URL is `postgresql+psycopg://USER:PASSWORD@HOST:PORT/DATABASE` (psycop
 | `MAX_CUSTOMER_ADDRESSES` | `3` | Most saved addresses per customer. The error message says 3: change it in `Messages.ADDRESS_LIMIT_REACHED` too. |
 | `SHOP_SEARCH_DEFAULT_RADIUS_KM` | `5` | Radius `/shops/search` uses when the app sends none |
 | `SHOP_SEARCH_MAX_RADIUS_KM` | `25` | Largest `radius_km` the app may ask for |
+| `MAX_SHOPS_ADDED_PER_CUSTOMER` | `5` | Most local shops one customer can add. The error message says 5: change it in `Messages.SHOP_ADD_LIMIT_REACHED` too. |
 
 ## SMS
 

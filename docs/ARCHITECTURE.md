@@ -14,9 +14,9 @@ rashloo-backend/
 │   ├── schema.py           request/response models and field rules
 │   ├── functions.py        the logic: start_registration, start_login, resend_otp, verify_otp, refresh_tokens
 │   └── routes.py           thin endpoints: validate, one call into functions, customResponse
-├── shops/                  a store account's shop; nearby search (/shops)
+├── shops/                  shops (store-owned or customer-added); nearby search (/shops)
 ├── customers/              customer profile, addresses, trusted shop, delete account (/customer)
-├── orders/                 Order model only (feeds the profile's order count and last order)
+├── orders/                 orders + items: customer create/history/detail/cancel, store accept/status
 ├── business_logic/         shared code
 │   ├── constants.py        Messages: every user-facing message as (msg, status, http_code)
 │   ├── exceptions.py       CustomException, ServerException, TokenExpired
@@ -99,14 +99,16 @@ Never put `str(e)` in a response, and never write a message inline: add it to `M
 - A server-side logout / refresh-token revocation list (today logout is client-side).
 - Per-IP rate limiting at the gateway (API Gateway / Nginx / Cloudflare) on top of the per-number limits.
 - A scheduled job to delete old `otp_requests` rows.
-- More shop fields (GST, opening hours, delivery radius) and the ordering APIs on top of `orders`.
+- Online payment; letting a store owner claim a customer-added shop; push notifications on status changes.
 - Account deletion for store accounts (today only customers can delete; a store's shop and its orders need a policy first).
 
 ## Testing
 
-`env/bin/python -m pytest` runs 50 tests against a temporary SQLite database with the mock SMS, with no
+`env/bin/python -m pytest` runs 76 tests against a temporary SQLite database with the mock SMS, with no
 Postgres or AWS needed. They cover both flows, every OTP rule (wrong code, attempts, expiry, single use,
 purpose mix-up, cooldown, hourly cap, SMS failure), validation, tokens (me, refresh, wrong token type),
 shop search (radius, distance order, name filter, paging), addresses (limit, default rules, ownership),
-trusted shop, the customer profile, and account deletion (OTP, what is removed, what is kept).
+trusted shop, the customer profile, account deletion (OTP, what is removed, what is kept), customer-added
+shops (unverified, duplicates, limit), and orders (create rules, history, detail, cancel, store pricing and
+status moves, privacy between customers and between shops).
 Every behaviour change should come with a test that fails without it.

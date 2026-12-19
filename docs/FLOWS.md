@@ -75,7 +75,7 @@ The mock only works with `ENV=local`; on any other `ENV` the app won't start.
 
 | Token | Lifetime | Used for |
 |---|---|---|
-| Access | `ACCESS_TOKEN_MINUTES` (60) | `Authorization: Bearer …` on protected routes (`/auth/me`, future routes) |
+| Access | `ACCESS_TOKEN_MINUTES` (21600 = 15 days) | `Authorization: Bearer …` on protected routes (`/auth/me`, future routes) |
 | Refresh | `REFRESH_TOKEN_DAYS` (30) | Only `POST /auth/refresh-token`, which returns a new pair |
 
 Both are HS256 JWTs signed with `SECRET_KEY`. Claims: `sub` (user id), `user_type`, `type`

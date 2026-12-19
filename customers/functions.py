@@ -3,13 +3,13 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from auth.functions import consume_otp
+from auth.functions import consume_otp, send_delete_account_otp
 from auth.models import OtpPurpose, OtpRequest, User
 from business_logic.constants import Messages
 from business_logic.exceptions import CustomException
 from config import get_settings
 from customers.models import Address, TrustedShop
-from orders.models import Order
+from orders.models import ACTIVE_STATUSES, Order
 from shops.functions import get_active_shop
 from shops.models import Shop
 from utilis.logger import logger
@@ -22,19 +22,24 @@ def _as_utc(value: datetime) -> datetime:
     return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
 
 
-def get_profile(db: Session, user: User) -> dict:
-    trusted_shop = db.scalar(
+def trusted_shop_of(db: Session, user: User) -> Shop | None:
+    return db.scalar(
         select(Shop)
         .join(TrustedShop, TrustedShop.shop_id == Shop.id)
         .where(TrustedShop.customer_id == user.id)
     )
+
+
+def get_profile(db: Session, user: User) -> dict:
+    trusted_shop = trusted_shop_of(db, user)
     orders_count = db.scalar(select(func.count()).select_from(Order).where(Order.customer_id == user.id))
     last = db.scalar(
         select(Order).where(Order.customer_id == user.id).order_by(Order.created_at.desc(), Order.id.desc())
     )
     last_order = None
     if last is not None:
-        last_shop = db.get(Shop, last.shop_id) if last.shop_id else None
+        # The shop as it was named on the order; null once that shop no longer exists.
+        last_shop = {"id": last.shop_id, "name": last.shop_name} if last.shop_id else None
         last_order = {"id": last.id, "trusted_shop": last_shop, "order_date": _as_utc(last.created_at)}
 
     return {
@@ -76,7 +81,7 @@ def _lock_customer(db: Session, user: User) -> None:
     db.execute(select(User.id).where(User.id == user.id).with_for_update())
 
 
-def _own_address(db: Session, user: User, address_id: int) -> Address:
+def own_address(db: Session, user: User, address_id: int) -> Address:
     address = db.scalar(select(Address).where(Address.id == address_id, Address.customer_id == user.id))
     if address is None:
         raise CustomException(Messages.ADDRESS_NOT_FOUND)
@@ -109,7 +114,7 @@ def add_address(db: Session, user: User, data: dict) -> Address:
 
 def update_address(db: Session, user: User, address_id: int, changes: dict) -> Address:
     _lock_customer(db, user)
-    address = _own_address(db, user, address_id)
+    address = own_address(db, user, address_id)
     make_default = changes.pop("is_default", None)
     if make_default is False and address.is_default:
         raise CustomException(Messages.DEFAULT_ADDRESS_REQUIRED, field="is_default")
@@ -124,7 +129,7 @@ def update_address(db: Session, user: User, address_id: int, changes: dict) -> A
 
 def delete_address(db: Session, user: User, address_id: int) -> None:
     _lock_customer(db, user)
-    address = _own_address(db, user, address_id)
+    address = own_address(db, user, address_id)
     was_default = address.is_default
     db.delete(address)
     db.flush()
@@ -162,12 +167,40 @@ def remove_trusted_shop(db: Session, user: User) -> None:
 # ---- Delete account ----
 
 
+def _ensure_no_active_orders(db: Session, user: User) -> None:
+    active = db.scalar(
+        select(func.count())
+        .select_from(Order)
+        .where(Order.customer_id == user.id, Order.status.in_(ACTIVE_STATUSES))
+    )
+    if active:
+        raise CustomException(Messages.ACTIVE_ORDERS_EXIST)
+
+
+def request_account_deletion(db: Session, user: User) -> dict:
+    """Step 1: refuse early if orders are still moving, so no SMS is wasted; else send the OTP."""
+    _ensure_no_active_orders(db, user)
+    return send_delete_account_otp(db, user)
+
+
 def delete_account(db: Session, user: User, code: str) -> None:
     """Permanently delete the customer and everything that identifies them. Their orders stay
-    with the shops, with ``customer_id`` cleared."""
+    with the shops for their records, with the customer and delivery details cleared."""
+    _ensure_no_active_orders(db, user)
     consume_otp(db, user.mobile_number, code, OtpPurpose.DELETE_ACCOUNT)
     user_id = user.id
-    db.execute(update(Order).where(Order.customer_id == user_id).values(customer_id=None))
+    db.execute(
+        update(Order)
+        .where(Order.customer_id == user_id)
+        .values(
+            customer_id=None,
+            delivery_address=None,
+            delivery_latitude=None,
+            delivery_longitude=None,
+            note=None,
+        )
+    )
+    db.execute(update(Shop).where(Shop.added_by_id == user_id).values(added_by_id=None))
     db.execute(delete(Address).where(Address.customer_id == user_id))
     db.execute(delete(TrustedShop).where(TrustedShop.customer_id == user_id))
     db.execute(delete(OtpRequest).where(OtpRequest.mobile_number == user.mobile_number))
